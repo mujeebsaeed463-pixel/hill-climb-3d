@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>3D Hill Climb Racing Mobile</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+
+<style>
+body{
+    margin:0;
+    overflow:hidden;
+    touch-action:none;
+    background:#000;
+}
+canvas{display:block}
+
+/* HUD */
+#hud{
+    position:fixed;
+    top:10px; left:10px;
+    color:#fff;
+    font-family:Arial;
+    font-size:14px;
+    background:rgba(0,0,0,0.6);
+    padding:8px;
+    border-radius:8px;
+    z-index:5;
+}
+#carSelect{
+    position:fixed;
+    top:90px; left:10px;
+    z-index:5;
+}
+
+/* Buttons */
+.button{
+    position:fixed;
+    width:70px; height:70px;
+    border-radius:50%;
+    background:rgba(255,255,255,0.35);
+    font-size:30px;
+    text-align:center;
+    line-height:70px;
+    user-select:none;
+    z-index:5;
+}
+#up{bottom:160px;left:80px}
+#down{bottom:40px;left:80px}
+#left{bottom:100px;left:10px}
+#right{bottom:100px;left:150px}
+
+/* LANDSCAPE BLOCK SCREEN */
+#rotateScreen{
+    position:fixed;
+    inset:0;
+    background:#000;
+    color:#fff;
+    display:none;
+    align-items:center;
+    justify-content:center;
+    text-align:center;
+    font-family:Arial;
+    font-size:22px;
+    z-index:9999;
+}
+</style>
+</head>
+
+<body>
+
+<div id="rotateScreen">
+📱 Phone ko sideways ghumao<br>
+Landscape mode required
+</div>
+
+<div id="hud">
+Fuel: <span id="fuel">100</span><br>
+Coins: <span id="coins">0</span><br>
+Level: <span id="level">1</span>
+</div>
+
+<select id="carSelect">
+<option value="red">Red</option>
+<option value="blue">Blue</option>
+<option value="green">Green</option>
+<option value="yellow">Yellow</option>
+<option value="purple">Purple</option>
+</select>
+
+<!-- Arrow Buttons -->
+<div id="up" class="button">⬆️</div>
+<div id="down" class="button">⬇️</div>
+<div id="left" class="button">⬅️</div>
+<div id="right" class="button">➡️</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r152/three.min.js"></script>
+<script>
+let scene,camera,renderer;
+let car,speed=0,maxSpeed=0.4;
+let fuel=100,coinsCollected=0;
+let coins=[],fuels=[];
+let currentLevel=0;
+
+init();
+animate();
+checkOrientation();
+
+function init(){
+scene=new THREE.Scene();
+scene.background=new THREE.Color(0x87CEEB);
+
+camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,0.1,1000);
+
+renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(devicePixelRatio);
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.AmbientLight(0xffffff,0.6));
+const light=new THREE.DirectionalLight(0xffffff,1);
+light.position.set(10,20,10);
+scene.add(light);
+
+const carColors={
+red:0xff0000,blue:0x0000ff,
+green:0x00ff00,yellow:0xffff00,purple:0x800080
+};
+
+// Car
+car=new THREE.Mesh(
+new THREE.BoxGeometry(1,0.5,2),
+new THREE.MeshStandardMaterial({color:carColors.red})
+);
+car.position.set(0,1,0);
+scene.add(car);
+
+// Hills + Coins + Fuel
+for(let i=0;i<25;i++){
+const hill=new THREE.Mesh(
+new THREE.BoxGeometry(10,0.5,40),
+new THREE.MeshStandardMaterial({color:new THREE.Color(`hsl(${i*14},70%,50%)`)})
+);
+hill.position.set(0,Math.random()*2,i*40);
+hill.rotation.x=Math.random()*0.05;
+scene.add(hill);
+
+// Coin (spinning)
+const coin=new THREE.Mesh(
+new THREE.SphereGeometry(0.4,12,12),
+new THREE.MeshStandardMaterial({color:0xffff00, emissive:0xffff00})
+);
+coin.position.set(Math.random()*6-3,1,i*40+15);
+scene.add(coin);
+coins.push(coin);
+
+// Fuel (glowing)
+const fuelBox=new THREE.Mesh(
+new THREE.BoxGeometry(0.4,0.4,0.4),
+new THREE.MeshStandardMaterial({color:0xffa500, emissive:0xffa500, emissiveIntensity:0.5})
+);
+fuelBox.position.set(Math.random()*6-3,1,i*40+25);
+scene.add(fuelBox);
+fuels.push(fuelBox);
+}
+
+camera.position.set(0,5,-10);
+
+document.getElementById("carSelect").onchange=e=>{
+car.material.color.set(carColors[e.target.value]);
+};
+
+setupTouch();
+window.addEventListener("resize",onResize);
+window.addEventListener("orientationchange",checkOrientation);
+}
+
+function onResize(){
+camera.aspect=innerWidth/innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(innerWidth,innerHeight);
+checkOrientation();
+}
+
+let key={};
+function setupTouch(){
+const map={up:"u",down:"d",left:"l",right:"r"};
+Object.keys(map).forEach(id=>{
+const el=document.getElementById(id);
+el.addEventListener("touchstart",e=>{e.preventDefault();key[map[id]]=true});
+el.addEventListener("touchend",e=>{e.preventDefault();key[map[id]]=false});
+});
+}
+
+function animate(){
+requestAnimationFrame(animate);
+
+if(fuel>0 && innerWidth>innerHeight){
+if(key.u) speed+=0.01;
+else if(key.d) speed-=0.01;
+else speed*=0.95;
+
+if(key.l) car.rotation.y+=0.03;
+if(key.r) car.rotation.y-=0.03;
+
+speed=Math.max(Math.min(speed,maxSpeed),-maxSpeed);
+
+car.position.x+=Math.sin(car.rotation.y)*speed;
+car.position.z+=Math.cos(car.rotation.y)*speed;
+
+fuel-=Math.abs(speed*0.5);
+document.getElementById("fuel").innerText=Math.max(0,Math.floor(fuel));
+}
+
+// Coins collect + spin
+coins.forEach(c=>{
+if(c.visible){
+c.rotation.y+=0.1;
+if(car.position.distanceTo(c.position)<1){
+c.visible=false;
+coinsCollected++;
+document.getElementById("coins").innerText=coinsCollected;
+}
+}
+});
+
+// Fuel collect
+fuels.forEach(f=>{
+if(f.visible && car.position.distanceTo(f.position)<1){
+f.visible=false;
+fuel=Math.min(100,fuel+25);
+}
+});
+
+currentLevel=Math.floor(car.position.z/40);
+document.getElementById("level").innerText=currentLevel+1;
+
+camera.position.lerp(
+new THREE.Vector3(car.position.x,car.position.y+5,car.position.z-10),
+0.1
+);
+camera.lookAt(car.position);
+
+renderer.render(scene,camera);
+}
+
+function checkOrientation(){
+const r=document.getElementById("rotateScreen");
+if(innerHeight>innerWidth){
+r.style.display="flex";
+}else{
+r.style.display="none";
+}
+}
+</script>
+
+</body>
+</html>
